@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RecoFilms</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(to right, #FFE4EC, #E8D9FF, #D6F0FF);
+      text-align: center;
+      margin: 0; padding: 0;
+    }
+    h1 { margin-top: 40px; color: #333; font-size: 2.5em; }
+    .form-container {
+      max-width: 600px; margin: 20px auto; padding: 30px;
+      background: rgba(255, 255, 255, 0.9); border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+    label { display: block; margin-bottom: 8px; font-weight: bold; text-align: left; }
+    select, input[type="text"] {
+      display: block; width: 100%; margin-bottom: 15px;
+      padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box;
+    }
+    button {
+      background-color: #f9e79f; border: none; cursor: pointer;
+      padding: 15px; font-weight: bold; width: 100%; border-radius: 8px; transition: 0.3s;
+    }
+    button:hover { background-color: #f4d03f; }
+
+    #results-container {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 25px; margin: 40px; padding: 20px;
+    }
+    .card {
+      background: white; border-radius: 15px; overflow: hidden;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.1); text-align: left;
+      display: flex; flex-direction: column; cursor: pointer;
+      transition: transform 0.3s ease;
+    }
+    .card:hover { transform: translateY(-10px); }
+    .card img { width: 100%; height: 380px; object-fit: cover; }
+    .card-info { padding: 15px; position: relative; }
+    .card-info h3 { margin: 0 0 10px 0; color: #333; font-size: 1.1em; padding-right: 40px; }
+    .card-info p { font-size: 0.85em; color: #666; line-height: 1.4; margin: 0; }
+    
+    /* La petite note en haut à droite de l'info */
+    .rating {
+      position: absolute; top: 15px; right: 15px;
+      background: #f9e79f; padding: 2px 8px; border-radius: 5px;
+      font-weight: bold; font-size: 0.9em; color: #333;
+    }
+    .rating i { color: #f39c12; margin-right: 3px; }
+  </style>
+</head>
+<body>
+
+<h1>RecoFilms</h1>
+
+<div class="form-container">
+  <h2>Trouvez votre prochain film !</h2>
+  <form id="recommendation-form">
+    <label>Quel genre préférez-vous ?</label>
+    <select id="genre">
+      <option value="">Tous les genres</option>
+      <option value="Action">Action</option>
+      <option value="Comedy">Comédie</option>
+      <option value="Drama">Drame</option>
+      <option value="Romance">Romance</option>
+      <option value="Science Fiction">Science-fiction</option>
+      <option value="Horror">Horreur</option>
+    </select>
+
+    <label>Tes films préférés :</label>
+    <input type="text" id="user-films" placeholder="Ex: Avatar, Barbie">
+
+    <label>Acteurs préférés :</label>
+    <input type="text" id="actors" placeholder="Ex: Margot Robbie">
+
+    <label>Mots-clés :</label>
+    <input type="text" id="keywords" placeholder="Ex: Espace, Futur, Amour">
+
+    <label>Période de sortie :</label>
+    <select id="yearRange">
+      <option value="1900-2026">Toutes les époques</option>
+      <option value="2020-2026">2020 - 2026 (Très récent)</option>
+      <option value="2010-2019">2010 - 2019 (Moderne)</option>
+      <option value="2000-2009">2000 - 2009 (Années 2000)</option>
+      <option value="1980-1999">1980 - 1999 (Classiques)</option>
+    </select>
+
+    <button type="button" onclick="getRecommendations()">Afficher les films</button>
+  </form>
+</div>
+
+<div id="results-container"></div>
+
+<script>
+async function getRecommendations() {
+  const resultDiv = document.getElementById("results-container");
+  resultDiv.innerHTML = "<p>Recherche en cours...</p>";
+
+  const bodyData = {
+    genre: document.getElementById("genre").value,
+    films: document.getElementById("user-films").value.split(",").map(f => f.trim()).filter(f => f !== ""),
+    actors: document.getElementById("actors").value.split(",").map(a => a.trim()).filter(a => a !== ""),
+    keywords: document.getElementById("keywords").value.split(",").map(k => k.trim()).filter(k => k !== ""),
+    yearRange: document.getElementById("yearRange").value
+  };
+
+  try {
+    const response = await fetch("/recommend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bodyData)
+    });
+    const data = await response.json();
+    resultDiv.innerHTML = "";
+
+    if (!data.recommendations || data.recommendations.length === 0) {
+        resultDiv.innerHTML = "<p>Aucun film trouvé.</p>";
+        return;
+    }
+
+    for (const title of data.recommendations) {
+      const movieData = await fetchTMDb(title);
+      resultDiv.innerHTML += createCard(movieData, title);
+    }
+  } catch (err) { resultDiv.innerHTML = "<p>Erreur serveur.</p>"; }
+}
+
+async function fetchTMDb(title) {
+  const apiKey = '12d5a65a36a7a0f3a9f065d85765f224';
+  const url = `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(title)}&api_key=${apiKey}&language=fr-FR`;
+  const res = await fetch(url);
+  const data = await res.json();
+  return (data.results && data.results.length > 0) ? data.results[0] : null;
+}
+
+function createCard(movie, fallbackTitle) {
+  const title = movie ? movie.title : fallbackTitle;
+  const overview = movie ? movie.overview : "Pas de résumé disponible.";
+  const rating = movie ? movie.vote_average.toFixed(1) : "?";
+  const poster = (movie && movie.poster_path) 
+    ? `https://image.tmdb.org/t/p/w500${movie.poster_path}` 
+    : 'https://via.placeholder.com/500x750?text=Pas+d%27image';
+  
+  const tmdbLink = movie ? `https://www.themoviedb.org/movie/${movie.id}` : '#';
+
+  return `
+    <div class="card" onclick="window.open('${tmdbLink}', '_blank')">
+      <img src="${poster}" alt="${title}">
+      <div class="card-info">
+        <div class="rating"><i class="fas fa-star"></i>${rating}</div>
+        <h3>${title}</h3>
+        <p>${overview.substring(0, 140)}...</p>
+      </div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
